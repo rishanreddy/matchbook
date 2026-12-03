@@ -411,13 +411,11 @@ try {
   const resetButton = localReset.getByRole('button', { name: 'Reset Matchbook', exact: true })
   assert.equal(await resetButton.isDisabled(), true)
   await localReset.getByRole('textbox', { name: 'Type RESET to confirm' }).fill('RESET')
-  const nextWindow = application.waitForEvent('window')
-  await resetButton.click({ noWaitAfter: true })
-  const resetWindow = await nextWindow
-  await resetWindow.getByRole('dialog').getByRole('button', { name: 'Lead scout' }).waitFor()
-  assert.equal(await resetWindow.evaluate(() => localStorage.getItem('developer_mode')), null)
-  assert.equal(await resetWindow.evaluate(() => localStorage.getItem('tba_api_key')), null)
-  assert.doesNotMatch(await resetWindow.evaluate(() => window.electronAPI?.exportDiagnosticLogs()) ?? '', /Production diagnostic bridge check/)
+  await resetButton.click()
+  await wizard.getByRole('button', { name: 'Lead scout' }).waitFor()
+  assert.equal(await window.evaluate(() => localStorage.getItem('developer_mode')), null)
+  assert.equal(await window.evaluate(() => localStorage.getItem('tba_api_key')), null)
+  assert.doesNotMatch(await window.evaluate(() => window.electronAPI?.exportDiagnosticLogs()) ?? '', /Production diagnostic bridge check/)
 
   assert.deepEqual(pageErrors, [], `Renderer errors: ${pageErrors.join('; ')}`)
   assert.equal(consoleMessages.filter((message) => /sortingFn|Could not find column/.test(message)).length, 0,

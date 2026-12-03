@@ -362,6 +362,19 @@ function watchWindowState(window: BrowserWindow): void {
   })
 }
 
+function loadMainRenderer(window: BrowserWindow): void {
+  const rendererUrl = process.env.ELECTRON_RENDERER_URL
+  if (rendererUrl) {
+    void window.loadURL(rendererUrl).catch((error: unknown) => {
+      log.error('Failed to load renderer development URL', error)
+    })
+  } else {
+    void window.loadFile(path.join(__dirname, '../renderer/index.html')).catch((error: unknown) => {
+      log.error('Failed to load packaged renderer entry point', error)
+    })
+  }
+}
+
 function createMainWindow(): BrowserWindow {
   // Size from the screen the window will open on. A fixed size larger than the usable
   // area put the bottom of every page under the taskbar on small laptops.
@@ -441,19 +454,9 @@ function createMainWindow(): BrowserWindow {
     }
   })
 
-  const rendererUrl = process.env.ELECTRON_RENDERER_URL
-  if (rendererUrl) {
-    window.loadURL(rendererUrl).catch((error: unknown) => {
-      log.error('Failed to load renderer development URL', error)
-    })
-    // Only auto-open DevTools in true dev mode (not preview)
-    if (IS_DEV) {
-      window.webContents.openDevTools({ mode: 'detach' })
-    }
-  } else {
-    window.loadFile(path.join(__dirname, '../renderer/index.html')).catch((error: unknown) => {
-      log.error('Failed to load packaged renderer entry point', error)
-    })
+  loadMainRenderer(window)
+  if (IS_DEV) {
+    window.webContents.openDevTools({ mode: 'detach' })
   }
 
   window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
@@ -527,8 +530,8 @@ function clearDiagnosticLogs(): void {
 async function resetLocalData(window: BrowserWindow): Promise<void> {
   try {
     const session = window.webContents.session
-    // Close IndexedDB connections and stop renderer writes before clearing the profile.
-    window.destroy()
+    // Unload the app to close its IndexedDB connections before clearing the profile.
+    await window.loadURL('about:blank')
     await resetSyncData()
     await session.clearStorageData()
     await rm(path.join(app.getPath('userData'), WINDOW_STATE_FILE), { force: true })
@@ -538,7 +541,11 @@ async function resetLocalData(window: BrowserWindow): Promise<void> {
     dialog.showErrorBox('Matchbook reset incomplete', 'Some local data could not be cleared. Open Settings and try the reset again.')
   } finally {
     resettingLocalData = false
-    if (!mainWindow) mainWindow = createMainWindow()
+    if (window.isDestroyed()) {
+      mainWindow = createMainWindow()
+    } else {
+      loadMainRenderer(window)
+    }
   }
 }
 
@@ -594,7 +601,7 @@ function registerIpcHandlers(): void {
     }
     const window = mainWindow
     resettingLocalData = true
-    // Acknowledge the request before replacing the window that made it.
+    // Acknowledge the request before unloading the renderer that made it.
     setImmediate(() => void resetLocalData(window))
   })
   ipcMain.handle('app:get-version', () => app.getVersion())
