@@ -25,13 +25,13 @@ const DEV_ONLY = new Set(['DeveloperTools'])
 const SCREEN_BLURBS = {
   Home: 'Event selection and what to do next',
   Scout: 'Record one robot for one match',
-  EventManagement: 'Import events and schedules from The Blue Alliance',
+  EventManagement: 'Create custom events, import schedules, and manage event data',
   Assignments: 'Keep a roster of scouts and plan who watches which match',
   FormBuilder: 'Build the questions your scouts answer',
   Analysis: 'Compare teams and build a picklist',
   Sync: 'Move data between laptops',
   DeviceSetup: 'Name this laptop and set it as hub or scout',
-  Settings: 'TBA key, shortcuts, updates',
+  Settings: 'Set the active event, manage local data, and change preferences',
   Help: 'In-app guidance',
   DeveloperTools: 'Database inspection, hidden unless developer mode is on',
 }

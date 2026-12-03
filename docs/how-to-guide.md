@@ -142,20 +142,22 @@ Scouted the wrong team? Remove the entry and scout it again.
 
 ### 1. Set up before the event
 
-Do this while you still have internet.
+Create an event offline or import a schedule while you have internet.
 
 ![The Events screen with a Fetch Events button.](../src/renderer/src/assets/guide/events.webp)
-*Events is where you load the match schedule.*
+*Open Events to set up the competition you are scouting.*
 
-1. Get a free key from The Blue Alliance.
+1. For BunnyBots or another unlisted competition, open **Events** and press **Create custom event**.
+   Enter a name and season, then choose **Create and use event**. Share the event and form in Sync Data. Scouts enter their match and team numbers manually. For a Blue Alliance schedule, follow the import steps below.
+2. Get a free key from The Blue Alliance.
    Go to thebluealliance.com, sign in, open **Account**, and create a **Read API Key**. Copy it.
-2. In Matchbook, open **Settings** and paste the key into the Blue Alliance box.
-3. Open **Events**, press **Fetch Events**, find your event, and press **Import**.
+3. In Matchbook, open **Settings** and paste the key into the Blue Alliance box.
+4. Open **Events**, press **Fetch Events**, find your event, and press **Import**.
    This downloads the match schedule. After this, you do not need the internet.
-4. On the **Home** screen, choose your event under **Current event**.
-   In **Events**, **Unselect event** clears the active event across Matchbook. **Remove event** removes it from this laptop. Its data is kept unless you select **Also delete all associated data**.
+5. On the **Home** screen, choose your event under **Current event**.
+   Use any saved event to switch without losing scouting data. **Clear event data** deletes its local matches, assignments, entries, and drafts so you can start over. **Remove event** also removes it from the list. Removing a custom event deletes all its local data.
 
-> **Tip:** No internet at the event? Do this at school or at home first. Everything after this works with no internet.
+> **Tip:** To return this laptop to first-time setup, export a backup if needed and use **Reset all local data** under **Settings**.
 
 ### 2. Build the scouting form
 
@@ -200,7 +202,7 @@ Give every robot in every match a scout, fairly, in a few clicks.
 *1. Add your scouts. 2. Press Fill open stations.*
 
 1. In **Settings**, under **Beta features**, turn on **Enable Scout Assignments beta**.
-   This beta is off by default and very buggy. Assignments may be incorrect or fail to save. Check every assignment before using it at an event.
+   The beta is off by default. Assignments may contain errors or fail to save. Verify your assignments before using them at an event.
 2. Open **Scout Assignments**, under Lead Scout Tools, and check the **Event** at the top.
    Selecting or clearing an event here changes the active event across Matchbook.
 3. Under **Scouts**, type each scout’s name and press Enter.

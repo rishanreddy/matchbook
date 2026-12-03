@@ -3,6 +3,7 @@ import { ROSTER_STATUSES } from '../../lib/db/schemas/roster.schema'
 import { MAX_SCOUT_NAME_LENGTH, cleanScoutName, linkHandAddedScouts } from '../roster/rosterService'
 import { getScoutingDeletionId } from '../../../../shared/scoutingDeletion'
 import { logger } from '../../lib/utils/logger'
+import { runEventDataWrite } from '../events/eventDataWrites'
 import { NETWORK_SYNC_COLLECTIONS, isSyncCollection, type SyncCollection, type SyncPayload } from '../../../../shared/syncProtocol'
 import {
   getPendingScoutingDeletionRows,
@@ -467,7 +468,15 @@ function isNewerThanStored(collection: SyncCollection, stored: Record<string, un
  * Deletions travel beside observations as idempotent instructions, and a tombstone is
  * kept so an old scout copy cannot recreate a correction the next time it uploads.
  */
-export async function importPayload(
+export function importPayload(
+  db: ScoutingDatabase,
+  payload: SyncPayload,
+  forcedCollection?: SyncCollection,
+): Promise<ImportResult> {
+  return runEventDataWrite(db, () => writePayload(db, payload, forcedCollection))
+}
+
+async function writePayload(
   db: ScoutingDatabase,
   payload: SyncPayload,
   forcedCollection?: SyncCollection,

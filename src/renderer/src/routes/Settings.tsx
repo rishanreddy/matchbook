@@ -62,6 +62,7 @@ import {
 import { RouteHelpModal } from '../components/RouteHelpModal'
 import { useEventStore } from '../stores/useEventStore'
 import { useBetaFeaturesStore } from '../stores/useBetaFeaturesStore'
+import { ResetLocalData } from '../features/settings/ResetLocalData'
 
 type SettingsProps = {
   appVersion: string
@@ -648,7 +649,7 @@ export function Settings({ appVersion, onOpenAbout }: SettingsProps): ReactEleme
 
             <Select
               label="Active Event"
-              placeholder="Select imported event"
+              placeholder="Choose a saved event"
               value={currentEventId}
               onChange={handleCurrentEventChange}
               data={eventOptions}
@@ -665,10 +666,28 @@ export function Settings({ appVersion, onOpenAbout }: SettingsProps): ReactEleme
             ) : (
               <Text size="xs" c="slate.5">
                 {eventOptions.length === 0
-                  ? 'No imported events available yet. Import from Event Management first.'
+                  ? 'Create or import an event on the lead scout’s laptop, then share it in Sync Data.'
                   : 'No default event selected.'}
               </Text>
             )}
+          </Stack>
+        </Card>
+
+        <Card p="lg" radius="lg" style={{ backgroundColor: 'var(--surface-raised)', border: '1px solid var(--border-default)' }}>
+          <Stack gap="sm">
+            <Title order={2} size="h4" c="slate.0">Local data</Title>
+            <Text size="sm" c="slate.3">Delete scouting entries or reset Matchbook to first-time setup on this laptop.</Text>
+            <Group gap="sm">
+              <Button
+                color="danger"
+                variant="light"
+                onClick={deleteScoutingDataModalHandlers.open}
+                disabled={!db}
+              >
+                Delete scouting entries
+              </Button>
+              <ResetLocalData />
+            </Group>
           </Stack>
         </Card>
 
@@ -727,8 +746,8 @@ export function Settings({ appVersion, onOpenAbout }: SettingsProps): ReactEleme
               checked={assignmentsBetaEnabled}
               onChange={(event) => setAssignmentsBetaEnabled(event.currentTarget.checked)}
             />
-            <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} />} title="Very buggy beta">
-              Scout Assignments is still in development. Assignments may be incorrect or fail to save. Check every assignment before using it at an event.
+            <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={16} />} title="Scout Assignments beta">
+              Assignments may contain errors or fail to save. Verify your assignments before using them at an event.
             </Alert>
           </Stack>
         </Card>
@@ -978,24 +997,6 @@ export function Settings({ appVersion, onOpenAbout }: SettingsProps): ReactEleme
               </Button>
             </Group>
 
-            <Paper p="md" radius="md" style={{ backgroundColor: 'var(--surface-base)' }}>
-              <Stack gap="sm">
-                <Text size="sm" fw={600} c="slate.1">Scouting Data</Text>
-                <Text size="sm" c="slate.4">
-                  Delete scouting observations collected on this device. Forms, events, matches, and assignments are preserved.
-                </Text>
-                <Button
-                  color="danger"
-                  variant="light"
-                  leftSection={<IconTrash size={16} />}
-                  onClick={deleteScoutingDataModalHandlers.open}
-                  disabled={!db}
-                  radius="md"
-                >
-                  Delete Scouting Data
-                </Button>
-              </Stack>
-            </Paper>
           </Stack>
         </Card>
 

@@ -71,6 +71,7 @@ const electronApi: ElectronAPI = {
   openDiagnosticLog: (): Promise<void> => ipcRenderer.invoke('app:open-diagnostic-log'),
   exportDiagnosticLogs: (): Promise<string> => ipcRenderer.invoke('app:export-diagnostic-logs'),
   clearDiagnosticLogs: (): Promise<void> => ipcRenderer.invoke('app:clear-diagnostic-logs'),
+  resetLocalData: (): Promise<void> => ipcRenderer.invoke('app:reset-local-data'),
   startSyncServer: (port?: number, authToken?: string, identity?: HubIdentity): Promise<SyncServerStatus> =>
     ipcRenderer.invoke('sync-server:start', port, authToken, identity),
   publishSyncConfig: (json: string): Promise<void> => ipcRenderer.invoke('sync-server:publish-config', json),

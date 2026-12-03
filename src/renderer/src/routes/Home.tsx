@@ -140,15 +140,14 @@ export function Home(): ReactElement {
                   </ThemeIcon>
                   <Box style={{ flex: 1, minWidth: 0 }}>
                     <Text fw={600} size="sm" c="slate.1">
-                      Import your event to get started
+                      Set up your event to get started
                     </Text>
                     <Text size="xs" c="slate.4" mt={2}>
-                      Matchbook needs the match schedule from The Blue Alliance. Do this while
-                      you still have internet.
+                      Create a custom event offline or import its schedule from The Blue Alliance.
                     </Text>
                   </Box>
                   <Button component={Link} to="/events" size="sm">
-                    Import events
+                    Open Events
                   </Button>
                 </Group>
               ) : !currentEvent ? (

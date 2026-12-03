@@ -407,8 +407,7 @@ export function FirstRunWizard({ opened, onComplete }: FirstRunWizardProps): Rea
                     </Group>
                     <Text size="sm" c="dimmed">
                       Matchbook can load the match schedule for you from The Blue Alliance (thebluealliance.com). That needs a
-                      free key from their website and an internet connection. No internet right now? Skip it, and add the key
-                      later in Settings.
+                      free key and an internet connection. For BunnyBots or another custom event, skip this step and create the event in Events after setup.
                     </Text>
                   </Stack>
                 </Card>

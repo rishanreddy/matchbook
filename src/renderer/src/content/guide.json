@@ -187,11 +187,15 @@
     {
       "id": "lead-setup",
       "title": "Set up before the event",
-      "summary": "Do this while you still have internet.",
+      "summary": "Create an event offline or import a schedule while you have internet.",
       "images": [
-        { "key": "events", "alt": "The Events screen with a Fetch Events button.", "caption": "Events is where you load the match schedule." }
+        { "key": "events", "alt": "The Events screen with a Fetch Events button.", "caption": "Open Events to set up the competition you are scouting." }
       ],
       "steps": [
+        {
+          "text": "For BunnyBots or another unlisted competition, open **Events** and press **Create custom event**.",
+          "detail": "Enter a name and season, then choose **Create and use event**. Share the event and form in Sync Data. Scouts enter their match and team numbers manually. For a Blue Alliance schedule, follow the import steps below."
+        },
         {
           "text": "Get a free key from The Blue Alliance.",
           "detail": "Go to thebluealliance.com, sign in, open **Account**, and create a **Read API Key**. Copy it."
@@ -203,10 +207,10 @@
         },
         {
           "text": "On the **Home** screen, choose your event under **Current event**.",
-          "detail": "In **Events**, **Unselect event** clears the active event across Matchbook. **Remove event** removes it from this laptop. Its data is kept unless you select **Also delete all associated data**."
+          "detail": "Use any saved event to switch without losing scouting data. **Clear event data** deletes its local matches, assignments, entries, and drafts so you can start over. **Remove event** also removes it from the list. Removing a custom event deletes all its local data."
         }
       ],
-      "tip": "No internet at the event? Do this at school or at home first. Everything after this works with no internet."
+      "tip": "To return this laptop to first-time setup, export a backup if needed and use **Reset all local data** under **Settings**."
     },
     {
       "id": "lead-form",
@@ -273,7 +277,7 @@
       "steps": [
         {
           "text": "In **Settings**, under **Beta features**, turn on **Enable Scout Assignments beta**.",
-          "detail": "This beta is off by default and very buggy. Assignments may be incorrect or fail to save. Check every assignment before using it at an event."
+          "detail": "The beta is off by default. Assignments may contain errors or fail to save. Verify your assignments before using them at an event."
         },
         {
           "text": "Open **Scout Assignments**, under Lead Scout Tools, and check the **Event** at the top.",

@@ -673,6 +673,20 @@ export async function clearFailedSyncPayloads(): Promise<SyncServerStatus> {
   return getStatus()
 }
 
+export async function resetSyncData(): Promise<void> {
+  // A request from the previous renderer may still be loading the on-disk queue.
+  await queueLoading?.catch(() => undefined)
+  await stopSyncServer()
+  hubListener.stop()
+  await persistenceChain.catch(() => undefined)
+  await rm(getQueueFilePath(), { force: true })
+  await rm(getFailedQueueFilePath(), { force: true })
+  payloadQueue.length = 0
+  failedPayloadQueue.length = 0
+  pendingPayloadBytes = 0
+  isQueueLoaded = true
+}
+
 export function registerSyncServerIpcHandlers(): void {
   ipcMain.handle(
     'sync-server:start',

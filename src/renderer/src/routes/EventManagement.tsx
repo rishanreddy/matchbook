@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActionIcon,
   Alert,
@@ -27,6 +27,7 @@ import {
   IconCalendarEvent,
   IconExternalLink,
   IconMapPin,
+  IconPlus,
   IconSearch,
   IconTrash,
   IconTrophy,
@@ -43,7 +44,9 @@ import { logger } from '../lib/utils/logger'
 import { handleError } from '../lib/utils/errorHandler'
 import { useEventStore } from '../stores/useEventStore'
 import type { EventDocType } from '../lib/db/schemas/events.schema'
-import { countEventData, removeLocalEvent, type EventDataCounts } from '../features/events/eventRemoval'
+import { clearLocalEventData, countEventData, removeLocalEvent, type EventDataCounts } from '../features/events/eventRemoval'
+import { CustomEventForm } from '../features/events/CustomEventForm'
+import { isCustomEventId } from '../features/events/customEvent'
 
 function getYearOptions(currentYear: number): Array<{ value: string; label: string }> {
   return Array.from({ length: 7 }, (_, index) => {
@@ -94,10 +97,26 @@ export function EventManagement(): ReactElement {
   const currentEventId = useEventStore((state) => state.currentEventId)
   const setCurrentEvent = useEventStore((state) => state.setCurrentEvent)
   const clearCurrentEvent = useEventStore((state) => state.clearCurrentEvent)
-  const [eventPendingRemoval, setEventPendingRemoval] = useState<Pick<EventDocType, 'id' | 'name'> | null>(null)
-  const [removalCounts, setRemovalCounts] = useState<EventDataCounts | null>(null)
+  const [showCustomEventForm, setShowCustomEventForm] = useState(false)
+  const createButton = useRef<HTMLButtonElement>(null)
+  const [pendingAction, setPendingAction] = useState<{
+    kind: 'clear' | 'remove'
+    event: Pick<EventDocType, 'id' | 'name'>
+    counts: EventDataCounts
+  } | null>(null)
   const [deleteAssociatedData, setDeleteAssociatedData] = useState<boolean>(false)
   const [isRemoving, setIsRemoving] = useState<boolean>(false)
+
+  const closeCustomEventForm = (): void => {
+    setShowCustomEventForm(false)
+    requestAnimationFrame(() => createButton.current?.focus())
+  }
+
+  const useCreatedEvent = (event: EventDocType): void => {
+    setCurrentEvent(event.id, event.season)
+    closeCustomEventForm()
+    notify({ color: 'green', title: 'Event created', message: `${event.name} is now the active event.` })
+  }
 
   const eventTypeOptions = [
     { value: 'all', label: 'All types' },
@@ -163,50 +182,55 @@ export function EventManagement(): ReactElement {
     setImportedEventKeys(importedKeys)
   }
 
-  const handleRequestRemoval = async (event: Pick<EventDocType, 'id' | 'name'>): Promise<void> => {
+  const handleRequestAction = async (kind: 'clear' | 'remove', event: Pick<EventDocType, 'id' | 'name'>): Promise<void> => {
     if (!db) {
       return
     }
 
     try {
-      setRemovalCounts(await countEventData(db, event.id))
+      const counts = await countEventData(db, event.id)
       setDeleteAssociatedData(false)
-      setEventPendingRemoval(event)
+      setPendingAction({ kind, event, counts })
     } catch (error: unknown) {
-      handleError(error, 'Preparing event removal')
+      handleError(error, 'Count local event data')
     }
   }
 
-  const handleConfirmRemoval = async (): Promise<void> => {
-    if (!db || !eventPendingRemoval || !removalCounts) {
+  const handleConfirmAction = async (): Promise<void> => {
+    if (!db || !pendingAction || isRemoving) {
       return
     }
 
-    const eventKey = eventPendingRemoval.id
+    const { kind, event: { id: eventKey, name } } = pendingAction
+    const clearOnly = kind === 'clear'
+    const deleteData = clearOnly || isCustomEventId(eventKey) || deleteAssociatedData
     setIsRemoving(true)
 
     try {
-      const deleted = await removeLocalEvent({ db, eventId: eventKey, deleteAssociatedData })
+      const deleted = clearOnly
+        ? await clearLocalEventData(db, eventKey)
+        : await removeLocalEvent({ db, eventId: eventKey, deleteAssociatedData: deleteData })
+      if (!clearOnly) {
+        setImportedEventKeys((prev) => {
+          const next = new Set(prev)
+          next.delete(eventKey)
+          return next
+        })
+      }
 
-      setImportedEventKeys((prev) => {
-        const next = new Set(prev)
-        next.delete(eventKey)
-        return next
-      })
-
-      logger.info('Event removed', { eventKey, deleteAssociatedData, ...deleted })
+      const title = clearOnly ? 'Event data cleared' : 'Event removed'
+      logger.info(title, { eventKey, deleteData, ...deleted })
       notify({
         color: 'green',
-        title: 'Event removed',
-        message: deleteAssociatedData
-          ? `Removed ${eventPendingRemoval.name}, ${deleted.matches} matches, ${deleted.assignments} assignments, and ${deleted.observations} observations from this laptop.`
-          : `Removed ${eventPendingRemoval.name}. Its matches, assignments, and scouting data were kept on this laptop.`,
+        title,
+        message: clearOnly
+          ? `You can start scouting ${name} again.`
+          : deleteData ? `Removed ${name} and its data from this laptop.` : `Removed ${name} from the event list. Its data is still on this laptop.`,
       })
 
-      setEventPendingRemoval(null)
-      setRemovalCounts(null)
+      setPendingAction(null)
     } catch (error: unknown) {
-      handleError(error, 'Removing event')
+      handleError(error, clearOnly ? 'Clear event data' : 'Remove event')
     } finally {
       setIsRemoving(false)
     }
@@ -271,12 +295,11 @@ export function EventManagement(): ReactElement {
       return
     }
 
-    const alreadyImported = await db.collections.events.findOne(event.key).exec()
-
     setImportingEventKeys((prev) => new Set(prev).add(event.key))
     const startedAt = Date.now()
     logger.info('Event import started', { eventKey: event.key })
     try {
+      const alreadyImported = await db.collections.events.findOne(event.key).exec()
       const [eventDetails, matches, teams] = await Promise.all([
         getEvent(event.key, tbaApiKey),
         getEventMatches(event.key, tbaApiKey),
@@ -357,6 +380,10 @@ export function EventManagement(): ReactElement {
     }
   }
 
+  const clearingEvent = pendingAction?.kind === 'clear'
+  const removingCustomEvent = pendingAction?.kind === 'remove' && isCustomEventId(pendingAction.event.id)
+  const counts = pendingAction?.counts
+
   return (
     <Stack gap="xl" className="container-wide">
       <Group justify="space-between" align="center" wrap="wrap" gap="sm">
@@ -364,112 +391,108 @@ export function EventManagement(): ReactElement {
           Event Management
         </Title>
         <RouteHelpModal
-          title="Event Import Workflow"
-          description="Fetch event lists by season, then import only your competition events."
+          title="Set up an event"
+          description="Create a custom event offline or import a match schedule from The Blue Alliance."
           steps={[
-            { title: 'Fetch by Season', description: 'Load available events for the selected year.' },
-            { title: 'Filter Results', description: 'Search by name, key, or location and optionally event type.' },
-            { title: 'Import Event', description: 'Import matches and teams for scouting and assignments.' },
+            { title: 'Create an event', description: 'Enter a name and season. Scouts enter match and team numbers on the scouting screen.' },
+            { title: 'Import an event', description: 'Fetch events by season and import your match schedule.' },
+            { title: 'Choose the active event', description: 'Use any saved event to switch where new scouting is recorded.' },
           ]}
           tips={[
             { text: 'Set your TBA API key in Settings before importing.' },
             { text: 'Re-importing updates stale matches and assignments safely.' },
           ]}
-          tooltipLabel="How event import works"
+          tooltipLabel="How event setup works"
           color="frc-blue"
         />
       </Group>
 
-      {storedEvents.length > 0 && (
-        <Card p="lg" radius="lg" className="surface-card">
-          <Stack gap="md">
-            <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
-              <Box>
-                <Title order={3} size="h4" c="slate.0">
-                  Events on this laptop
-                </Title>
-                <Text size="sm" c="slate.4" mt={4}>
-                  Includes events received from another laptop or imported from The Blue Alliance.
-                </Text>
-              </Box>
-              <Group gap="sm">
-                <Badge variant="light" color="blue">
-                  {storedEvents.length} {storedEvents.length === 1 ? 'event' : 'events'} saved
-                </Badge>
-                {currentEventId && (
-                  <Button variant="default" size="xs" leftSection={<IconX size={14} />} onClick={clearCurrentEvent}>
-                    Clear active event
-                  </Button>
-                )}
-              </Group>
+      <Card p="lg" radius="lg" className="surface-card">
+        <Stack gap="md">
+          <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
+            <Box>
+              <Title order={3} size="h4" c="slate.0">
+                Events on this laptop
+              </Title>
+              <Text size="sm" c="slate.4" mt={4}>
+                Create a custom event or switch between saved events.
+              </Text>
+            </Box>
+            <Group gap="sm">
+              {currentEventId && (
+                <Button variant="default" size="xs" leftSection={<IconX size={14} />} onClick={clearCurrentEvent}>
+                  Clear active event
+                </Button>
+              )}
+              <Button
+                ref={createButton}
+                leftSection={<IconPlus size={16} />}
+                onClick={() => setShowCustomEventForm(true)}
+                disabled={!db || showCustomEventForm}
+                aria-expanded={showCustomEventForm}
+                aria-controls={showCustomEventForm ? 'custom-event-form' : undefined}
+              >
+                Create custom event
+              </Button>
             </Group>
+          </Group>
 
-            <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
-              {storedEvents.map((event) => {
-                const isCurrent = currentEventId === event.id
-                const dates = event.startDate && event.endDate
-                  ? formatDateRange(event.startDate, event.endDate)
-                  : 'Dates not available'
+          {showCustomEventForm && db && (
+            <CustomEventForm db={db} onCancel={closeCustomEventForm} onCreated={useCreatedEvent} />
+          )}
+          {storedEvents.length > 0 && <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
+            {storedEvents.map((event) => {
+              const isCurrent = currentEventId === event.id
+              const custom = isCustomEventId(event.id)
+              const dates = event.startDate && event.endDate ? formatDateRange(event.startDate, event.endDate) : null
+              const busy = isRemoving || importingEventKeys.has(event.id)
 
-                return (
-                  <Card key={event.id} p="md" radius="md" withBorder>
-                    <Stack gap="sm">
-                      <Group justify="space-between" align="flex-start" wrap="nowrap">
-                        <Text fw={600} c="slate.0" style={{ minWidth: 0 }}>
-                          {event.name}
-                        </Text>
-                        {isCurrent && <Badge color="green" variant="light">Current event</Badge>}
-                      </Group>
-                      <Text size="xs" c="slate.4" className="mono-number">
-                        {event.id}
+              return (
+                <Card key={event.id} p="md" radius="md" withBorder>
+                  <Stack gap="sm">
+                    <Group justify="space-between" align="flex-start" wrap="nowrap">
+                      <Text fw={600} c="slate.0" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                        {event.name}
                       </Text>
-                      <Text size="sm" c="slate.2">
-                        {event.season} season · {dates}
-                      </Text>
-                      <Group gap="xs" wrap="wrap">
-                        <Button
-                          variant={isCurrent ? 'default' : 'filled'}
-                          onClick={() => isCurrent ? clearCurrentEvent() : setCurrentEvent(event.id, event.season)}
-                        >
-                          {isCurrent ? 'Unselect event' : 'Use this event'}
-                        </Button>
-                        <Button
-                          variant="light"
-                          color="red"
-                          leftSection={<IconTrash size={16} />}
-                          onClick={() => void handleRequestRemoval(event)}
-                          aria-label={`Remove ${event.name}`}
-                          disabled={isRemoving}
-                        >
-                          Remove event
-                        </Button>
-                      </Group>
-                    </Stack>
-                  </Card>
-                )
-              })}
-            </SimpleGrid>
-          </Stack>
-        </Card>
-      )}
-
-      {isApiKeyMissing && (
-        <Box
-          p="sm"
-          style={{
-            backgroundColor: 'rgba(255, 136, 0, 0.08)',
-            border: '1px solid rgba(255, 136, 0, 0.24)',
-            borderRadius: '10px',
-          }}
-        >
-          <Text size="sm" c="frc-orange.3" fw={600}>
-            Missing TBA API key
-          </Text>
-          <Text size="xs" c="slate.3" mt={4}>
-            Set your The Blue Alliance API key in Settings before fetching or importing events.
-          </Text>
-        </Box>
-      )}
+                      {isCurrent && <Badge color="green" variant="light">Current event</Badge>}
+                    </Group>
+                    {!custom && <Text size="xs" c="slate.4" className="mono-number">{event.id}</Text>}
+                    <Text size="sm" c="slate.2">
+                      {custom && 'Custom event · '}{event.season} season{dates && ` · ${dates}`}
+                    </Text>
+                    <Group gap="xs" wrap="wrap">
+                      <Button
+                        variant={isCurrent ? 'default' : 'filled'}
+                        onClick={() => isCurrent ? clearCurrentEvent() : setCurrentEvent(event.id, event.season)}
+                      >
+                        {isCurrent ? 'Unselect event' : 'Use this event'}
+                      </Button>
+                      <Button
+                        variant="default"
+                        onClick={() => void handleRequestAction('clear', event)}
+                        aria-label={`Clear event data for ${event.name}`}
+                        disabled={busy}
+                      >
+                        Clear event data
+                      </Button>
+                      <Button
+                        variant="light"
+                        color="red"
+                        leftSection={<IconTrash size={16} />}
+                        onClick={() => void handleRequestAction('remove', event)}
+                        aria-label={`Remove ${event.name}`}
+                        disabled={busy}
+                      >
+                        Remove event
+                      </Button>
+                    </Group>
+                  </Stack>
+                </Card>
+              )
+            })}
+          </SimpleGrid>}
+        </Stack>
+      </Card>
 
       <Card
         p="xl"
@@ -499,7 +522,9 @@ export function EventManagement(): ReactElement {
           </Group>
           
           <Text size="sm" c="slate.4" style={{ marginTop: '-0.5rem' }}>
-            Fetch events by season, then import only the event(s) you need.
+            {isApiKeyMissing
+              ? 'Add a Blue Alliance API key in Settings to fetch and import schedules.'
+              : 'Fetch events by season, then import the schedules you need.'}
           </Text>
 
           <Box
@@ -743,6 +768,7 @@ export function EventManagement(): ReactElement {
                       <Button
                         onClick={() => void handleImportEvent(event)}
                         loading={isImporting}
+                        disabled={pendingAction?.event.id === event.key}
                         variant={isImported ? 'default' : 'filled'}
                         style={{ flex: 1 }}
                       >
@@ -753,7 +779,8 @@ export function EventManagement(): ReactElement {
                           <ActionIcon
                             variant="default"
                             size="lg"
-                            onClick={() => void handleRequestRemoval({ id: event.key, name: event.short_name ?? event.name })}
+                            onClick={() => void handleRequestAction('remove', { id: event.key, name: event.short_name ?? event.name })}
+                            disabled={isImporting || isRemoving}
                             aria-label={`Remove ${event.short_name ?? event.name}`}
                           >
                             <IconTrash size={18} />
@@ -770,61 +797,63 @@ export function EventManagement(): ReactElement {
       )}
 
       <Modal
-        opened={eventPendingRemoval !== null}
-        onClose={() => { if (!isRemoving) setEventPendingRemoval(null) }}
-        title="Remove this event?"
+        opened={pendingAction !== null}
+        onClose={() => { if (!isRemoving) setPendingAction(null) }}
+        title={clearingEvent ? 'Clear event data?' : 'Remove this event?'}
         centered
         closeOnClickOutside={!isRemoving}
         closeOnEscape={!isRemoving}
         withCloseButton={!isRemoving}
       >
         <Stack gap="md">
-          <Text size="sm">
-            This removes <strong>{eventPendingRemoval?.name}</strong>{' '}
-            from this laptop only. Other laptops keep their copy, and you can import it again
-            from The Blue Alliance whenever you have internet.
+          <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+            <strong>{pendingAction?.event.name}</strong>{' '}
+            {clearingEvent ? 'stays in your event list so you can scout it again.' : 'will be removed from this laptop’s event list.'}
           </Text>
 
           <Stack gap={4}>
             <Text size="sm" c="slate.3">
-              {removalCounts?.matches ?? 0} {removalCounts?.matches === 1 ? 'match' : 'matches'}
+              {counts?.matches ?? 0} scheduled {counts?.matches === 1 ? 'match' : 'matches'}
             </Text>
             <Text size="sm" c="slate.3">
-              {removalCounts?.assignments ?? 0} scout {removalCounts?.assignments === 1 ? 'assignment' : 'assignments'}
+              {counts?.assignments ?? 0} scout {counts?.assignments === 1 ? 'assignment' : 'assignments'}
             </Text>
             <Text size="sm" c="slate.3">
-              {removalCounts?.observations ?? 0} scouting {removalCounts?.observations === 1 ? 'observation' : 'observations'}
+              {counts?.observations ?? 0} scouting {counts?.observations === 1 ? 'entry' : 'entries'}
+            </Text>
+            <Text size="sm" c="slate.3">
+              {counts?.drafts ?? 0} unsaved {counts?.drafts === 1 ? 'draft' : 'drafts'}
             </Text>
           </Stack>
 
-          <Checkbox
+          {!clearingEvent && !removingCustomEvent && <Checkbox
             checked={deleteAssociatedData}
             onChange={(check) => setDeleteAssociatedData(check.currentTarget.checked)}
             label="Also delete all associated data"
-            description="Delete this event's matches, scout assignments, and scouting observations."
+            description="Delete the local records listed above."
             disabled={isRemoving}
-          />
+          />}
 
-          {deleteAssociatedData ? (
-            <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />} title="Associated data will be deleted">
-              This permanently deletes this event's data from this laptop. Export it from Sync Data first if you need a copy.
+          {clearingEvent || removingCustomEvent || deleteAssociatedData ? (
+            <Alert color="red" variant="light" icon={<IconAlertTriangle size={16} />}>
+              This permanently deletes the listed data from this laptop. Other laptops keep their copies and can send them again. Export a backup in Sync Data first if you need a copy.
             </Alert>
           ) : (
             <Text size="sm" c="slate.4">
-              Associated data will be kept. You can still review the observations in Review Entries or Analysis and re-import the event later.
+              You can still review the entries in Review Entries or Analysis and re-import the event later.
             </Text>
           )}
 
           <Group justify="flex-end" gap="sm">
-            <Button variant="default" onClick={() => setEventPendingRemoval(null)} disabled={isRemoving}>
-              Keep event
+            <Button variant="default" onClick={() => setPendingAction(null)} disabled={isRemoving}>
+              Cancel
             </Button>
             <Button
               color="red"
               loading={isRemoving}
-              onClick={() => void handleConfirmRemoval()}
+              onClick={() => void handleConfirmAction()}
             >
-              {deleteAssociatedData ? 'Remove event and data' : 'Remove event'}
+              {clearingEvent ? 'Clear event data' : removingCustomEvent || deleteAssociatedData ? 'Remove event and data' : 'Remove event'}
             </Button>
           </Group>
         </Stack>

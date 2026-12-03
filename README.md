@@ -61,8 +61,8 @@ flowchart LR
     style TBA fill:#0e1116,stroke:#4a5462,color:#828c9a
 ```
 
-Importing an event from The Blue Alliance is the only step that ever touches the
-internet, and you can do that at home the night before. Everything after that is local.
+You can import an event from The Blue Alliance while online or create a custom event
+entirely offline for BunnyBots, scrimmages, and other competitions.
 
 ## Installation
 
@@ -70,6 +70,16 @@ Download from the [latest release](https://github.com/rishanreddy/matchbook/rele
 Windows gets a `.exe` installer, macOS a `.dmg`, Linux an `.AppImage`.
 
 ### Windows
+
+If Edge blocks the download, open PowerShell and run these commands. They save the
+latest Windows installer from GitHub in your current folder.
+
+```powershell
+$release = Invoke-RestMethod 'https://api.github.com/repos/rishanreddy/matchbook/releases/latest'
+$installer = $release.assets | Where-Object { $_.name -like 'Matchbook-*-Setup.exe' } | Select-Object -First 1
+if (-not $installer) { throw 'The latest Matchbook release has no Windows installer.' }
+curl.exe --fail --location --output $installer.name $installer.browser_download_url
+```
 
 Run the installer. SmartScreen will probably say "Windows protected your PC", because
 the installer is not signed. Click "More info", then "Run anyway".
@@ -131,13 +141,32 @@ chmod +x Matchbook-*.AppImage
 ./Matchbook-*.AppImage
 ```
 
+### Download from Terminal on macOS or Linux
+
+This downloads the latest `.dmg` on macOS or `.AppImage` on Linux. To download the
+Windows installer for another laptop, use `asset="Matchbook-$version-Setup.exe"`
+just before the final `curl` command.
+
+```bash
+repo=https://github.com/rishanreddy/matchbook
+if latest=$(curl -fsSL -o /dev/null -w '%{url_effective}' "$repo/releases/latest"); then
+  tag=${latest##*/}
+  version=${tag#v}
+  case "$(uname -s)" in
+    Darwin) asset="Matchbook-$version-universal.dmg" ;;
+    Linux) asset="Matchbook-$version.AppImage" ;;
+  esac
+  curl -fL -o "$asset" "$repo/releases/download/$tag/$asset"
+fi
+```
+
 ## Getting started
 
-Do all of this at home the night before, while you still have internet.
-
-**Set up the hub laptop.** Open Settings and paste in a
-[TBA API key](https://www.thebluealliance.com/account), which is free. Open Device Setup
-and register the laptop as a hub. Open Events and import your competition.
+**Set up the hub laptop.** Choose the lead scout role in Device Setup and open **Events**.
+For BunnyBots or another unlisted competition, choose **Create custom event**, enter its
+name and season, and choose **Create and use event**. Scouts enter match and team numbers
+manually. For a scheduled FRC event, add a free [TBA API key](https://www.thebluealliance.com/account)
+in Settings, then fetch and import the event while you have internet.
 
 **Build your scouting form.** Open Form Builder and add the questions your team cares
 about, or press **Build with AI**. Matchbook writes a prompt for you to paste into
@@ -172,8 +201,9 @@ an AI service itself; you take the prompt to your own chat assistant.
 </p>
 
 **Set up the scout laptops.** The first time Matchbook opens it asks whether the laptop
-is a scout or the lead scout, and for a name. Each scout then gets the form from the hub
-in Sync Data, once. Scout laptops never need a TBA key.
+is a scout or the lead scout, and for a name. Use Sync Data to share the hub’s form and
+event with the scouts. Choose the same saved event on each laptop so all entries land
+under that competition. Scout laptops never need a TBA key.
 
 **At the event.** Scouts record matches. On the hub, press Start receiving in Sync Data,
 and scouts send their entries from their own laptops every few matches. They arrive on
@@ -182,6 +212,16 @@ their own. Open Analysis to compare teams.
 <p align="center">
   <img src="docs/images/analysis.png" alt="The analysis screen" width="88%">
 </p>
+
+### Switch events or start over
+
+- Choose **Use this event** in Events or change **Active Event** in Settings to switch
+  competitions and keep the earlier event’s scouting data.
+- In Events, choose **Clear event data** to delete one event’s local entries, drafts,
+  matches, and assignments while keeping the event. Choose **Remove event** to delete
+  a custom event and its data from the laptop.
+- In **Settings → Local data**, choose **Reset all local data** and type `RESET` to
+  return the laptop to first-time setup. Export a backup in Sync Data first if you need one.
 
 ### What each screen is for
 
@@ -193,12 +233,12 @@ their own. Open Analysis to compare teams.
 | Developer Tools | Developer | Database inspection, hidden unless developer mode is on |
 | Device Setup | Both | Name this laptop and set it as hub or scout |
 | Entries | Both |  |
-| Event Management | Hub | Import events and schedules from The Blue Alliance |
+| Event Management | Hub | Create custom events, import schedules, and manage event data |
 | Form Builder | Hub | Build the questions your scouts answer |
 | Help | Both | In-app guidance |
 | Home | Both | Event selection and what to do next |
 | Scout | Both | Record one robot for one match |
-| Settings | Both | TBA key, shortcuts, updates |
+| Settings | Both | Set the active event, manage local data, and change preferences |
 | Sync | Both | Move data between laptops |
 <!-- /generated:screens -->
 
@@ -250,8 +290,8 @@ pit interview form and no image capture.
 **Your scouts use phones or tablets.** This is a desktop app for Windows, macOS, and
 Linux. There is no mobile build, and no browser version.
 
-**You compete in FTC.** Matchbook reads The Blue Alliance, which only covers FRC. FTC
-events use a different API entirely.
+**You need automatic FTC schedules.** The Blue Alliance only covers FRC. You can use a
+custom event and enter match and team numbers manually.
 
 **You want official game scores.** Matchbook counts what your scouts recorded. It does
 not implement any year's scoring rules, so its numbers rank teams against each other
@@ -273,7 +313,7 @@ pnpm docs:sync          # regenerate the tables in this README from the source
 ```
 
 Built with <!-- generated:stack -->
-Electron 41, React 19, TypeScript 5, RxDB 16, Mantine, TanStack Charts, Table, Virtual, Hotkeys, Store, Vite
+Electron 42, React 19, TypeScript 5, RxDB 16, Mantine, TanStack Charts, Table, Virtual, Hotkeys, Store, Vite
 <!-- /generated:stack -->.
 
 <details>
