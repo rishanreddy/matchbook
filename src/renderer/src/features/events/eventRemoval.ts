@@ -1,10 +1,13 @@
 import type { ScoutingDatabase } from '../../lib/db/collections'
 import { useEventStore } from '../../stores/useEventStore'
+import { runEventDataWrite } from './eventDataWrites'
+import { getEventDraftKeys } from './scoutingDrafts'
 
 export type EventDataCounts = {
   matches: number
   assignments: number
   observations: number
+  drafts: number
 }
 
 async function findEventData(db: ScoutingDatabase, eventId: string) {
@@ -22,7 +25,34 @@ export async function countEventData(db: ScoutingDatabase, eventId: string): Pro
     matches: data.matches.length,
     assignments: data.assignments.length,
     observations: data.observations.length,
+    drafts: getEventDraftKeys(eventId).length,
   }
+}
+
+async function deleteEventData(db: ScoutingDatabase, eventId: string): Promise<EventDataCounts> {
+  const data = await findEventData(db, eventId)
+  const drafts = getEventDraftKeys(eventId)
+  const results = await Promise.allSettled([
+    db.collections.matches.bulkRemove(data.matches),
+    db.collections.assignments.bulkRemove(data.assignments),
+    db.collections.scoutingData.bulkRemove(data.observations),
+  ])
+  const errors = results.flatMap((result) => result.status === 'rejected' ? [result.reason] : result.value.error)
+  if (errors.length > 0) {
+    throw new Error('Some event data could not be deleted. Try again to clear the remaining data.', { cause: errors })
+  }
+
+  drafts.forEach((key) => localStorage.removeItem(key))
+  return {
+    matches: data.matches.length,
+    assignments: data.assignments.length,
+    observations: data.observations.length,
+    drafts: drafts.length,
+  }
+}
+
+export function clearLocalEventData(db: ScoutingDatabase, eventId: string): Promise<EventDataCounts> {
+  return runEventDataWrite(db, () => deleteEventData(db, eventId))
 }
 
 export async function removeLocalEvent({ db, eventId, deleteAssociatedData }: {
@@ -30,29 +60,17 @@ export async function removeLocalEvent({ db, eventId, deleteAssociatedData }: {
   eventId: string
   deleteAssociatedData: boolean
 }): Promise<EventDataCounts> {
-  const deleted = { matches: 0, assignments: 0, observations: 0 }
+  return runEventDataWrite(db, async () => {
+    const deleted = deleteAssociatedData
+      ? await deleteEventData(db, eventId)
+      : { matches: 0, assignments: 0, observations: 0, drafts: 0 }
 
-  if (deleteAssociatedData) {
-    // Read again at confirmation so data received while the dialog is open is included.
-    const data = await findEventData(db, eventId)
-    await Promise.all([
-      ...data.matches.map((document) => document.remove()),
-      ...data.assignments.map((document) => document.remove()),
-      ...data.observations.map((document) => document.remove()),
-    ])
-    deleted.matches = data.matches.length
-    deleted.assignments = data.assignments.length
-    deleted.observations = data.observations.length
-  }
+    // Keep the event available for a retry if removing its data fails.
+    const event = await db.collections.events.findOne(eventId).exec()
+    await event?.remove()
 
-  // Keep the event available for a retry if removing its data fails.
-  const event = await db.collections.events.findOne(eventId).exec()
-  await event?.remove()
-
-  const selection = useEventStore.getState()
-  if (selection.currentEventId === eventId) {
-    selection.clearCurrentEvent()
-  }
-
-  return deleted
+    const selection = useEventStore.getState()
+    if (selection.currentEventId === eventId) selection.clearCurrentEvent()
+    return deleted
+  })
 }

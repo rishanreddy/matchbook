@@ -35,8 +35,8 @@ export function Assignments(): ReactElement {
             <Badge color="frc-orange" variant="light">Coming soon</Badge>
             <Title order={1} c="slate.0" data-tour="assignments-overview">Scout Assignments</Title>
             <Text c="slate.4">Scout assignment planning is still in development. You can try the beta from Settings.</Text>
-            <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Very buggy beta">
-              Assignments may be incorrect or fail to save. Check every assignment before using it at an event.
+            <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Scout Assignments beta">
+              Assignments may contain errors or fail to save. Verify your assignments before using them at an event.
             </Alert>
             <Button component={Link} to="/settings">Open beta settings</Button>
           </Stack>
@@ -220,8 +220,8 @@ function AssignmentsContent(): ReactElement {
           </Group>
         </Card>
 
-        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title="Very buggy beta">
-          Assignments may be incorrect or fail to save. Check every assignment before using it at an event. You can turn this beta off in Settings.
+        <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={18} />} title="Scout Assignments beta">
+          Assignments may contain errors or fail to save. Verify your assignments before using them at an event. You can turn off the beta in Settings.
         </Alert>
 
         {!eventsLoaded ? (

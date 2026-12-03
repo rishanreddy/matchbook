@@ -36,6 +36,8 @@ import { RouteHelpModal } from '../components/RouteHelpModal'
 import { MyAssignmentsCard } from '../features/assignments/MyAssignmentsCard'
 import type { MyAssignment } from '../features/assignments/mine'
 import { NoEventNotice } from '../features/events/NoEventNotice'
+import { isCustomEventId } from '../features/events/customEvent'
+import { scoutingDraftPrefix } from '../features/events/scoutingDrafts'
 import 'survey-core/survey-core.min.css'
 
 type ScoutSurveyDraft = {
@@ -240,6 +242,8 @@ export function Scout(): ReactElement {
   }, [currentEventId, eventMatchOptions.length, matchNumber, teamNumber, teamsByMatchNumber])
 
   const hasEventScheduleValidation = Boolean(currentEventId) && eventMatchOptions.length > 0
+  const isCustomEvent = currentEventId !== null && isCustomEventId(currentEventId)
+  const showSchedule = currentEventId && (!isCustomEvent || hasEventScheduleValidation)
 
   const hasActiveForm = formSchema !== null
   const canStartScouting =
@@ -355,7 +359,7 @@ export function Scout(): ReactElement {
     }
 
     // Drafts must never be restored into a different event or a changed form.
-    return `scout_draft_${currentEventId ?? 'none'}_${formSchema.id}_${formSchema.updatedAt}_${matchNumber}_${teamNumber}`
+    return `${scoutingDraftPrefix(currentEventId)}${formSchema.id}_${formSchema.updatedAt}_${matchNumber}_${teamNumber}`
   }, [currentEventId, formSchema, showForm, matchNumber, teamNumber])
 
   const survey = useMemo(() => {
@@ -704,7 +708,7 @@ export function Scout(): ReactElement {
           <Stack gap="lg">
             <Group justify="space-between" align="center">
               <Title order={3} c="slate.1" size="lg">
-                {currentEventId ? 'Match Setup' : 'Manual Entry'}
+                {showSchedule ? 'Match Setup' : 'Manual Entry'}
               </Title>
               <Badge variant="light" color="slate" radius="md" size="sm">
                 All fields required
@@ -712,7 +716,7 @@ export function Scout(): ReactElement {
             </Group>
 
             {/* Event Schedule Section */}
-            {currentEventId && (
+            {showSchedule && (
               <Paper p="lg" radius="lg" style={{ backgroundColor: 'rgba(255, 255, 255, 0.02)' }}>
                 <Stack gap="md">
                   <Group justify="space-between" align="center" wrap="wrap">
@@ -797,7 +801,7 @@ export function Scout(): ReactElement {
             )}
 
             {/* Manual Entry Accordion or standalone */}
-            {currentEventId ? (
+            {showSchedule ? (
               <Accordion variant="separated" radius="md" styles={{ item: { backgroundColor: 'transparent', border: '1px solid rgba(148, 163, 184, 0.08)' } }}>
                 <Accordion.Item value="manual-entry">
                   <Accordion.Control>

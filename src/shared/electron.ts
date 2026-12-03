@@ -94,6 +94,7 @@ export interface ElectronAPI {
   openDiagnosticLog: () => Promise<void>
   exportDiagnosticLogs: () => Promise<string>
   clearDiagnosticLogs: () => Promise<void>
+  resetLocalData: () => Promise<void>
   startSyncServer: (port?: number, authToken?: string, identity?: HubIdentity) => Promise<SyncServerStatus>
   /** Hands the hub's current form, event and schedule to the server so scouts can fetch them. */
   publishSyncConfig: (json: string) => Promise<void>

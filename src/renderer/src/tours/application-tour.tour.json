@@ -17,7 +17,7 @@
       "id": "events",
       "target": "[data-tour=\"event-management\"]",
       "title": "Bring in the event schedule",
-      "content": "Import an event and its match schedule here. Once stored on this laptop, the schedule is available to scouting and assignment workflows, including when you are offline.",
+      "content": "Create a custom event offline or import an event and its match schedule from The Blue Alliance. Choose a saved event to use it for scouting.",
       "placement": "bottom",
       "route": "/events",
       "condition": "hub"

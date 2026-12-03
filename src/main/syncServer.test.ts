@@ -105,6 +105,20 @@ describe('authentication', () => {
 })
 
 describe('uploads', () => {
+  it('stops receiving and erases pending and quarantined uploads during a local reset', async () => {
+    await post(payload([scoutingRow('quarantined')]))
+    await server.quarantineHeadPayload('Invalid data')
+    await post(payload([scoutingRow('pending')]))
+
+    await server.resetSyncData()
+
+    expect(await server.peekSyncPayloads()).toEqual([])
+    expect(await server.peekFailedSyncPayloads()).toEqual([])
+    expect(() => readFileSync(path.join(state.userData, 'sync-payload-queue.json'))).toThrow('ENOENT')
+    expect(() => readFileSync(path.join(state.userData, 'sync-payload-dead-letter.json'))).toThrow('ENOENT')
+    await expect(get('/health')).rejects.toThrow()
+  })
+
   it('queues a scout’s entries and reports the queue length', async () => {
     const response = await post(payload([scoutingRow('a'), scoutingRow('b')]))
 

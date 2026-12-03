@@ -1,15 +1,15 @@
-import { app, BrowserWindow, ipcMain, Menu, screen, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell, systemPreferences } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import path from 'node:path'
 import { readFileSync, unlinkSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 import updater from 'electron-updater'
 import log from 'electron-log/main'
 import type { ProgressInfo, UpdateInfo } from 'electron-updater'
 import { isPermissionCheckAllowed, isPermissionRequestAllowed } from './permissions'
-import { registerSyncServerIpcHandlers, stopSyncServer } from './syncServer'
+import { registerSyncServerIpcHandlers, resetSyncData, stopSyncServer } from './syncServer'
 import { parseSavedWindowState, planMainWindow, type SavedWindowState } from './windowBounds'
 import { normalizeApplicationLogEntry } from '../shared/logging'
 
@@ -22,22 +22,23 @@ log.transports.file.inspectOptions = { depth: 6, maxArrayLength: 40, maxStringLe
 // Production = packaged app loading built files
 const IS_DEV = !app.isPackaged && process.env.ELECTRON_RENDERER_URL?.startsWith('http://localhost') === true
 log.transports.console.level = IS_DEV ? 'debug' : 'warn'
-// Renderer application logs go through the validated preload bridge. Console
-// messages are captured with Electron's current event shape below.
-log.initialize({ preload: false })
 const FORCE_DEV_UPDATES = process.env.FORCE_DEV_UPDATES === 'true'
 const REPO_URL = 'https://github.com/rishanreddy/matchbook'
 const TBA_BASE_URL = 'https://www.thebluealliance.com/api/v3'
 const TBA_REQUEST_TIMEOUT_MS = 10_000
 
 let mainWindow: BrowserWindow | null = null
+let resettingLocalData = false
 
 if (!app.isPackaged) {
   const profileSuffix = IS_DEV ? 'dev' : 'preview'
   const isolatedUserDataPath = process.env.MATCHBOOK_E2E_USER_DATA || path.join(app.getPath('userData'), profileSuffix)
   app.setPath('userData', isolatedUserDataPath)
+  log.transports.file.resolvePathFn = ({ fileName }) => path.join(isolatedUserDataPath, 'logs', fileName ?? 'main.log')
 }
 
+// Renderer application logs go through the validated preload bridge.
+log.initialize({ preload: false })
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 
 if (!hasSingleInstanceLock) {
@@ -509,6 +510,38 @@ function createMainWindow(): BrowserWindow {
   return window
 }
 
+function clearDiagnosticLogs(): void {
+  const fileTransport = log.transports.file
+  const activeLog = fileTransport.getFile()
+  for (const logFile of fileTransport.readAllLogs()) {
+    if (logFile.path === activeLog.path) continue
+    try {
+      unlinkSync(logFile.path)
+    } catch (error: unknown) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  }
+  if (!activeLog.clear()) throw new Error('Could not clear the current diagnostic log.')
+}
+
+async function resetLocalData(window: BrowserWindow): Promise<void> {
+  try {
+    const session = window.webContents.session
+    // Close IndexedDB connections and stop renderer writes before clearing the profile.
+    window.destroy()
+    await resetSyncData()
+    await session.clearStorageData()
+    await rm(path.join(app.getPath('userData'), WINDOW_STATE_FILE), { force: true })
+    clearDiagnosticLogs()
+  } catch (error: unknown) {
+    log.error('Local Matchbook data reset failed', error)
+    dialog.showErrorBox('Matchbook reset incomplete', 'Some local data could not be cleared. Open Settings and try the reset again.')
+  } finally {
+    resettingLocalData = false
+    if (!mainWindow) mainWindow = createMainWindow()
+  }
+}
+
 function registerIpcHandlers(): void {
   ipcMain.on('app:log', (event, rawEntry: unknown) => {
     if (!mainWindow || event.sender !== mainWindow.webContents) return
@@ -552,18 +585,17 @@ function registerIpcHandlers(): void {
   })
   ipcMain.handle('app:clear-diagnostic-logs', (event) => {
     if (!mainWindow || event.sender !== mainWindow.webContents) throw new Error('Untrusted diagnostic log request.')
-    const fileTransport = log.transports.file
-    const activePath = fileTransport.getFile().path
-    for (const logFile of fileTransport.readAllLogs()) {
-      if (logFile.path === activePath) continue
-      try {
-        unlinkSync(logFile.path)
-      } catch (error: unknown) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      }
-    }
-    fileTransport.getFile().clear()
+    clearDiagnosticLogs()
     log.info('Local diagnostic log history cleared by the user')
+  })
+  ipcMain.handle('app:reset-local-data', (event) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame || resettingLocalData) {
+      throw new Error('Matchbook cannot reset data from this window.')
+    }
+    const window = mainWindow
+    resettingLocalData = true
+    // Acknowledge the request before replacing the window that made it.
+    setImmediate(() => void resetLocalData(window))
   })
   ipcMain.handle('app:get-version', () => app.getVersion())
   ipcMain.handle('app:update-capability', () => getUpdateCapability())
@@ -718,7 +750,7 @@ if (hasSingleInstanceLock) {
     }
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (!resettingLocalData && BrowserWindow.getAllWindows().length === 0) {
         log.info('Application reactivated without an open window')
         mainWindow = createMainWindow()
       }
@@ -727,7 +759,7 @@ if (hasSingleInstanceLock) {
 
   app.on('window-all-closed', () => {
     log.info('All application windows closed', { platform: process.platform })
-    if (process.platform !== 'darwin') {
+    if (!resettingLocalData && process.platform !== 'darwin') {
       app.quit()
     }
   })
